@@ -6,6 +6,10 @@ This format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Fixed
+
+- Escaped `user_code` with `html.EscapeString` in the `POST /activate` error HTML response ([#259](https://github.com/scottlz0310/mcp-gateway/issues/259)).
+
 ### Changed
 
 - Corrected the GitHub App permissions in the setup guide (`README.md`, `README.ja.md`): sign-in only needs `Metadata` (Read-only). The previous claim that `Email addresses` is required did not match the code, which reads only `login` and `name` from `GET /user`. Repository permissions are now described as needed only for routes that act with the App (`upstream_github_app=true`) or forward the caller's GitHub token (`upstream_provider_token=true`). Fixed the same claim in `examples/copilot-review-routing/.env.example`.
