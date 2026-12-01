@@ -4,6 +4,10 @@
 バージョニングは [Semantic Versioning](https://semver.org/lang/ja/) に従う。
 
 ## [Unreleased]
+### Fixed
+
+- `POST /activate` の無効コード応答 HTML で `user_code` を `html.EscapeString` でエスケープするように修正した（[#259](https://github.com/scottlz0310/mcp-gateway/issues/259)）。
+
 ### Changed
 
 - GitHub App のセットアップ手順（`README.md`・`README.ja.md`）の権限を修正した。サインインだけなら `Metadata`（Read-only）で足りる。`Email addresses` が必須とする記述は、コード（`GET /user` から読むのは `login` と `name` だけ）と一致していなかった。Repository 権限は、App の権限で動く route（`upstream_github_app=true`）や、呼び出し元の GitHub トークンを転送する route（`upstream_provider_token=true`）に限って必要、と書き直した。`examples/copilot-review-routing/.env.example` の同じ記述も直した。

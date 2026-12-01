@@ -980,14 +980,45 @@ func TestActivateFormPrefill(t *testing.T) {
 func TestActivateSubmitInvalidCode(t *testing.T) {
 	h := newTestHandler(t)
 
-	r := httptest.NewRequest(http.MethodPost, "/activate",
-		strings.NewReader("user_code=XXXX-9999"))
-	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	w := httptest.NewRecorder()
-	h.ActivateSubmit(w, r)
+	cases := []struct {
+		name     string
+		userCode string
+		wantBody string
+		forbid   string
+	}{
+		{
+			name:     "plain code",
+			userCode: "XXXX-9999",
+			wantBody: "<strong>XXXX-9999</strong>",
+		},
+		{
+			name:     "html special characters are escaped",
+			userCode: `<a&"b">`,
+			wantBody: "<strong>&lt;a&amp;&#34;b&#34;&gt;</strong>",
+			forbid:   `<a&"b">`,
+		},
+	}
 
-	if w.Code != http.StatusBadRequest {
-		t.Fatalf("status: got %d, want 400", w.Code)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			form := url.Values{"user_code": {tc.userCode}}
+			r := httptest.NewRequest(http.MethodPost, "/activate",
+				strings.NewReader(form.Encode()))
+			r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			w := httptest.NewRecorder()
+			h.ActivateSubmit(w, r)
+
+			if w.Code != http.StatusBadRequest {
+				t.Fatalf("status: got %d, want 400", w.Code)
+			}
+			body := w.Body.String()
+			if !strings.Contains(body, tc.wantBody) {
+				t.Errorf("body should contain %q, got %q", tc.wantBody, body)
+			}
+			if tc.forbid != "" && strings.Contains(body, tc.forbid) {
+				t.Errorf("body must not contain unescaped %q", tc.forbid)
+			}
+		})
 	}
 }
 

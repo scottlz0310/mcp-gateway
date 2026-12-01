@@ -1136,7 +1136,7 @@ func (h *Handler) ActivateSubmit(w http.ResponseWriter, r *http.Request) {
 <h1>Invalid or expired code</h1>
 <p>The code <strong>%s</strong> was not found or has expired. Please check the code and try again.</p>
 <a href="/activate">Try again</a>
-</body></html>`, userCode)
+</body></html>`, html.EscapeString(userCode))
 		return
 	}
 
