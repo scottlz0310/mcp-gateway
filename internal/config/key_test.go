@@ -3,6 +3,7 @@ package config
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -24,7 +25,7 @@ func captureLogs(t *testing.T) *bytes.Buffer {
 }
 
 // writeKeyFile writes a valid age secret key to a temp file and returns the path.
-func writeKeyFile(t *testing.T, dir string, identity *age.X25519Identity) string {
+func writeKeyFile(t *testing.T, dir string, identity fmt.Stringer) string {
 	t.Helper()
 	path := filepath.Join(dir, "gateway.key")
 	if err := os.WriteFile(path, []byte(identity.String()+"\n"), 0600); err != nil {
@@ -33,32 +34,55 @@ func writeKeyFile(t *testing.T, dir string, identity *age.X25519Identity) string
 	return path
 }
 
-// TestLoadKey_ExistingFileWins verifies that an existing gateway.key takes
-// precedence over MCP_GATEWAY_MASTER_KEY.
+// TestLoadKey_ExistingFileWins verifies that an existing gateway.key (both
+// post-quantum hybrid and legacy X25519) takes precedence over MCP_GATEWAY_MASTER_KEY.
 func TestLoadKey_ExistingFileWins(t *testing.T) {
-	dir := t.TempDir()
-
-	// Create a known identity and write it to disk.
-	original, err := age.GenerateX25519Identity()
+	hybridOriginal, err := age.GenerateHybridIdentity()
 	if err != nil {
-		t.Fatalf("generate: %v", err)
+		t.Fatalf("generate hybrid: %v", err)
 	}
-	keyPath := writeKeyFile(t, dir, original)
-
-	// Provide a master key — should be ignored.
-	masterKey := bytes.Repeat([]byte("k"), 32)
-	km, err := LoadKey(keyPath, masterKey)
+	x25519Original, err := deriveIdentityFromMasterKey(bytes.Repeat([]byte("x"), 32))
 	if err != nil {
-		t.Fatalf("LoadKey: %v", err)
+		t.Fatalf("derive x25519: %v", err)
 	}
 
-	// The loaded key must match the original (compare recipient public key via String).
-	loaded, ok := km.Decrypt.(*age.X25519Identity)
-	if !ok {
-		t.Fatal("Decrypt is not *X25519Identity")
+	tests := []struct {
+		name          string
+		identity      fmt.Stringer
+		wantRecipient string
+	}{
+		{
+			name:          "hybrid",
+			identity:      hybridOriginal,
+			wantRecipient: hybridOriginal.Recipient().String(),
+		},
+		{
+			name:          "legacy-x25519",
+			identity:      x25519Original,
+			wantRecipient: x25519Original.Recipient().String(),
+		},
 	}
-	if loaded.Recipient().String() != original.Recipient().String() {
-		t.Errorf("key mismatch: got %s, want %s", loaded.Recipient(), original.Recipient())
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			keyPath := writeKeyFile(t, dir, tc.identity)
+
+			// Provide a master key — should be ignored.
+			masterKey := bytes.Repeat([]byte("k"), 32)
+			km, err := LoadKey(keyPath, masterKey)
+			if err != nil {
+				t.Fatalf("LoadKey: %v", err)
+			}
+
+			gotRecipient, ok := km.Encrypt.(fmt.Stringer)
+			if !ok {
+				t.Fatalf("Encrypt (%T) does not implement fmt.Stringer", km.Encrypt)
+			}
+			if gotRecipient.String() != tc.wantRecipient {
+				t.Errorf("key mismatch: got %s, want %s", gotRecipient.String(), tc.wantRecipient)
+			}
+		})
 	}
 }
 
@@ -119,14 +143,20 @@ func TestLoadKey_RandomGenerationNoMasterKey(t *testing.T) {
 		t.Errorf("key file not created: %v", err)
 	}
 
-	// Re-loading must return the same key.
+	// Re-loading must return the same hybrid key.
 	km2, err := LoadKey(keyPath, nil)
 	if err != nil {
 		t.Fatalf("second LoadKey: %v", err)
 	}
-	id1 := km.Decrypt.(*age.X25519Identity).Recipient().String()
-	id2 := km2.Decrypt.(*age.X25519Identity).Recipient().String()
-	if id1 != id2 {
+	id1, ok := km.Decrypt.(*age.HybridIdentity)
+	if !ok {
+		t.Fatalf("expected *age.HybridIdentity, got %T", km.Decrypt)
+	}
+	id2, ok := km2.Decrypt.(*age.HybridIdentity)
+	if !ok {
+		t.Fatalf("expected *age.HybridIdentity on reload, got %T", km2.Decrypt)
+	}
+	if id1.Recipient().String() != id2.Recipient().String() {
 		t.Error("re-loading key file must return the same identity")
 	}
 }
@@ -168,18 +198,28 @@ func TestLoadKey_CorruptFile_InvalidFormat(t *testing.T) {
 }
 
 // TestLoadKey_CorruptFile_BadKeyLine verifies that a file with an
-// AGE-SECRET-KEY- prefix but invalid bech32 returns ErrKeyCorrupt.
+// AGE-SECRET-KEY- prefix (legacy or PQ) but invalid bech32 returns ErrKeyCorrupt.
 func TestLoadKey_CorruptFile_BadKeyLine(t *testing.T) {
-	dir := t.TempDir()
-	keyPath := filepath.Join(dir, "gateway.key")
-	// Looks like a key line but is truncated/mangled.
-	if err := os.WriteFile(keyPath, []byte("AGE-SECRET-KEY-INVALID\n"), 0600); err != nil {
-		t.Fatalf("write: %v", err)
+	tests := []struct {
+		name    string
+		content string
+	}{
+		{name: "legacy-x25519", content: "AGE-SECRET-KEY-INVALID\n"},
+		{name: "pq-hybrid", content: "AGE-SECRET-KEY-PQ-INVALID\n"},
 	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			keyPath := filepath.Join(dir, "gateway.key")
+			if err := os.WriteFile(keyPath, []byte(tc.content), 0600); err != nil {
+				t.Fatalf("write: %v", err)
+			}
 
-	_, err := LoadKey(keyPath, nil)
-	if !errors.Is(err, ErrKeyCorrupt) {
-		t.Errorf("expected ErrKeyCorrupt, got: %v", err)
+			_, err := LoadKey(keyPath, nil)
+			if !errors.Is(err, ErrKeyCorrupt) {
+				t.Errorf("expected ErrKeyCorrupt, got: %v", err)
+			}
+		})
 	}
 }
 

@@ -10,6 +10,8 @@
 
 ### Changed
 
+- 新規ランダム生成する `gateway.key` を非推奨化された `age.GenerateX25519Identity` からポスト量子ハイブリッド鍵 `age.GenerateHybridIdentity`（`AGE-SECRET-KEY-PQ-1...`）へ移行した。既存の X25519 鍵ファイル（`AGE-SECRET-KEY-1...`）の読み込みおよび `MCP_GATEWAY_MASTER_KEY` からの決定論的導出との後方互換性を維持する。
+
 - GitHub App のセットアップ手順（`README.md`・`README.ja.md`）の権限を修正した。サインインだけなら `Metadata`（Read-only）で足りる。`Email addresses` が必須とする記述は、コード（`GET /user` から読むのは `login` と `name` だけ）と一致していなかった。Repository 権限は、App の権限で動く route（`upstream_github_app=true`）や、呼び出し元の GitHub トークンを転送する route（`upstream_provider_token=true`）に限って必要、と書き直した。`examples/copilot-review-routing/.env.example` の同じ記述も直した。
 
 - リリース共通workflowをrelease-automate v3.2.1へ更新し、準備時の比較元に対象版以上の旧系列タグを選ばない修正を取り込んだ。
