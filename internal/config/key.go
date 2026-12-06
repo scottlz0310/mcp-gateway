@@ -18,8 +18,8 @@ import (
 // KeyMaterial holds both the decryption identity and encryption recipient
 // for use with EncryptField and DecryptField.
 type KeyMaterial struct {
-	Decrypt age.Identity  // X25519Identity — used by DecryptField (decryption only)
-	Encrypt age.Recipient // X25519Recipient — used by EncryptField (encryption only)
+	Decrypt age.Identity  // X25519Identity or HybridIdentity — used by DecryptField (decryption only)
+	Encrypt age.Recipient // X25519Recipient or HybridRecipient — used by EncryptField (encryption only)
 }
 
 // ErrKeyCorrupt indicates that the key file exists but cannot be used.
@@ -34,11 +34,11 @@ const (
 	hkdfInfo = "mcp-gateway-key-v1"
 )
 
-// LoadKey loads or generates the X25519 key material, following this priority:
+// LoadKey loads or generates the age key material, following this priority:
 //
-//  1. keyPath file exists → parse and validate; corrupt file = ErrKeyCorrupt (never overwrite)
-//  2. keyPath absent + masterKey non-empty (≥32 bytes) → deterministic HKDF derivation → save
-//  3. keyPath absent + no masterKey → random generation → save
+//  1. keyPath file exists → parse and validate (X25519 or PQ hybrid); corrupt file = ErrKeyCorrupt (never overwrite)
+//  2. keyPath absent + masterKey non-empty (≥32 bytes) → deterministic HKDF X25519 derivation → save
+//  3. keyPath absent + no masterKey → random PQ hybrid generation → save
 //
 // A corrupt, empty, unreadable, or malformed key file always returns ErrKeyCorrupt.
 // The caller should log the path/error and call os.Exit(1) — never regenerate the key.
@@ -54,7 +54,7 @@ func LoadKey(keyPath string, masterKey []byte) (*KeyMaterial, error) {
 	}
 
 	// File does not exist — generate.
-	var identity *age.X25519Identity
+	var identity fmt.Stringer
 	if len(masterKey) > 0 {
 		if len(masterKey) < minMasterKeyLen {
 			return nil, fmt.Errorf("MCP_GATEWAY_MASTER_KEY must be at least %d bytes (got %d)", minMasterKeyLen, len(masterKey))
@@ -65,11 +65,11 @@ func LoadKey(keyPath string, masterKey []byte) (*KeyMaterial, error) {
 		}
 		slog.Info("derived X25519 identity from MCP_GATEWAY_MASTER_KEY", "key_path", keyPath)
 	} else {
-		identity, err = age.GenerateX25519Identity()
+		identity, err = age.GenerateHybridIdentity()
 		if err != nil {
-			return nil, fmt.Errorf("generating X25519 identity: %w", err)
+			return nil, fmt.Errorf("generating hybrid identity: %w", err)
 		}
-		slog.Info("generated new random X25519 identity", "key_path", keyPath)
+		slog.Info("generated new random hybrid identity", "key_path", keyPath)
 	}
 
 	if err := saveKeyFile(keyPath, identity); err != nil {
@@ -84,6 +84,8 @@ func LoadKey(keyPath string, masterKey []byte) (*KeyMaterial, error) {
 }
 
 // loadKeyFile reads, parses, and validates an existing key file.
+// Both post-quantum hybrid ("AGE-SECRET-KEY-PQ-1...") and legacy X25519
+// ("AGE-SECRET-KEY-1...") identities are accepted.
 // Any failure (empty, unreadable, invalid format) returns ErrKeyCorrupt.
 // The key content is never written to the log.
 func loadKeyFile(keyPath string) (*KeyMaterial, error) {
@@ -96,26 +98,32 @@ func loadKeyFile(keyPath string) (*KeyMaterial, error) {
 	}
 	for _, line := range strings.Split(string(data), "\n") {
 		line = strings.TrimSpace(line)
-		if strings.HasPrefix(line, "AGE-SECRET-KEY-") {
-			identity, err := age.ParseX25519Identity(line)
-			if err != nil {
-				return nil, fmt.Errorf("%w: invalid key in %s: %v", ErrKeyCorrupt, keyPath, err)
-			}
-			// Best-effort tighten permissions on existing key files (e.g. operator-restored keys).
-			if runtime.GOOS != "windows" {
-				if chErr := os.Chmod(keyPath, 0600); chErr != nil {
-					slog.Warn("could not set 0600 permissions on key file", "path", keyPath, "err", chErr)
-				}
-			}
-			return identityToKeyMaterial(identity)
+		if !strings.HasPrefix(line, "AGE-SECRET-KEY-") {
+			continue
 		}
+		var identity age.Identity
+		if strings.HasPrefix(line, "AGE-SECRET-KEY-PQ-") {
+			identity, err = age.ParseHybridIdentity(line)
+		} else {
+			identity, err = age.ParseX25519Identity(line)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("%w: invalid key in %s: %v", ErrKeyCorrupt, keyPath, err)
+		}
+		// Best-effort tighten permissions on existing key files (e.g. operator-restored keys).
+		if runtime.GOOS != "windows" {
+			if chErr := os.Chmod(keyPath, 0600); chErr != nil {
+				slog.Warn("could not set 0600 permissions on key file", "path", keyPath, "err", chErr)
+			}
+		}
+		return identityToKeyMaterial(identity)
 	}
-	return nil, fmt.Errorf("%w: no AGE-SECRET-KEY-1 line found in %s", ErrKeyCorrupt, keyPath)
+	return nil, fmt.Errorf("%w: no AGE-SECRET-KEY- line found in %s", ErrKeyCorrupt, keyPath)
 }
 
 // saveKeyFile writes the identity string to keyPath atomically with 0600 permissions.
 // The key content is never written to the log.
-func saveKeyFile(keyPath string, identity *age.X25519Identity) error {
+func saveKeyFile(keyPath string, identity fmt.Stringer) error {
 	if err := writeFileAtomic(keyPath, []byte(identity.String()+"\n"), 0600); err != nil {
 		return err
 	}
@@ -125,12 +133,22 @@ func saveKeyFile(keyPath string, identity *age.X25519Identity) error {
 	return nil
 }
 
-// identityToKeyMaterial converts an X25519Identity into a KeyMaterial.
-func identityToKeyMaterial(identity *age.X25519Identity) (*KeyMaterial, error) {
-	return &KeyMaterial{
-		Decrypt: identity,
-		Encrypt: identity.Recipient(),
-	}, nil
+// identityToKeyMaterial converts a supported age.Identity into a KeyMaterial.
+func identityToKeyMaterial(identity age.Identity) (*KeyMaterial, error) {
+	switch id := identity.(type) {
+	case *age.HybridIdentity:
+		return &KeyMaterial{
+			Decrypt: id,
+			Encrypt: id.Recipient(),
+		}, nil
+	case *age.X25519Identity:
+		return &KeyMaterial{
+			Decrypt: id,
+			Encrypt: id.Recipient(),
+		}, nil
+	default:
+		return nil, fmt.Errorf("%w: unsupported identity type %T", ErrKeyCorrupt, identity)
+	}
 }
 
 // deriveIdentityFromMasterKey deterministically derives an X25519Identity
