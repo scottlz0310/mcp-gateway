@@ -114,7 +114,7 @@ func TestAuthorizeMiddleware_RedirectWithPKCE(t *testing.T) {
 	var resp struct {
 		JSONRPC string `json:"jsonrpc"`
 		Error   struct {
-			Code int    `json:"code"`
+			Code int `json:"code"`
 			Data struct {
 				Type             string `json:"type"`
 				AuthorizationURL string `json:"authorization_url"`
@@ -410,10 +410,10 @@ func TestAuthorizeMiddleware_GrantMismatch_StaleTokenDeleted(t *testing.T) {
 	// authorization_code トークンが保存済みの状態で client_credentials リクエストが来た場合、
 	// 旧トークンが削除されて client_credentials フローへ進むことを確認する。
 	const (
-		routeName   = "switch-grant"
-		publicURL   = "http://localhost:8080"
-		subject     = "svc@example.com"
-		newToken    = "cc-token-after-switch"
+		routeName = "switch-grant"
+		publicURL = "http://localhost:8080"
+		subject   = "svc@example.com"
+		newToken  = "cc-token-after-switch"
 	)
 
 	tokenSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

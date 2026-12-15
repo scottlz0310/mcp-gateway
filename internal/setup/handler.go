@@ -39,8 +39,8 @@ type HandlerOption func(*Handler)
 // are already satisfied by env vars.
 func WithEnvValues(clientID, secret string, hasRoutes bool) HandlerOption {
 	return func(h *Handler) {
-		h.envClientID  = clientID
-		h.envSecret    = secret
+		h.envClientID = clientID
+		h.envSecret = secret
 		h.hasEnvRoutes = hasRoutes
 	}
 }
@@ -101,9 +101,9 @@ func (h *Handler) handleGet(w http.ResponseWriter, r *http.Request) {
 
 // setupRequest is the JSON body expected for POST /setup.
 type setupRequest struct {
-	ClientID     string                    `json:"client_id"`
-	ClientSecret string                    `json:"client_secret"`
-	Routes       []appconfig.RouteConfig   `json:"routes"`
+	ClientID     string                  `json:"client_id"`
+	ClientSecret string                  `json:"client_secret"`
+	Routes       []appconfig.RouteConfig `json:"routes"`
 }
 
 // handlePost validates the token, persists the configuration, and schedules
@@ -146,8 +146,8 @@ func (h *Handler) handlePost(w http.ResponseWriter, r *http.Request) {
 
 	// Only require fields that are not already satisfied by effective config.
 	needClientID := strings.TrimSpace(h.envClientID) == "" && strings.TrimSpace(h.appCfg.Auth.GitHubClientID) == ""
-	needSecret   := strings.TrimSpace(h.envSecret) == "" && strings.TrimSpace(h.appCfg.Auth.GitHubClientSecret) == ""
-	needRoutes   := !h.hasEnvRoutes && len(h.appCfg.Routes) == 0
+	needSecret := strings.TrimSpace(h.envSecret) == "" && strings.TrimSpace(h.appCfg.Auth.GitHubClientSecret) == ""
+	needRoutes := !h.hasEnvRoutes && len(h.appCfg.Routes) == 0
 
 	if needClientID && strings.TrimSpace(req.ClientID) == "" {
 		writeJSONError(w, http.StatusUnprocessableEntity, "client_id is required")
@@ -182,10 +182,10 @@ func (h *Handler) handlePost(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Save previous in-memory state for rollback on SaveConfig failure.
-	prevClientID     := h.appCfg.Auth.GitHubClientID
+	prevClientID := h.appCfg.Auth.GitHubClientID
 	prevClientSecret := h.appCfg.Auth.GitHubClientSecret
-	prevRoutes       := h.appCfg.Routes
-	prevCompleted    := h.appCfg.Setup.Completed
+	prevRoutes := h.appCfg.Routes
+	prevCompleted := h.appCfg.Setup.Completed
 
 	// Apply changes to in-memory config (only for fields provided in the request).
 	if strings.TrimSpace(req.ClientID) != "" {
@@ -201,10 +201,10 @@ func (h *Handler) handlePost(w http.ResponseWriter, r *http.Request) {
 
 	if err := appconfig.SaveConfig(h.cfgPath, h.appCfg); err != nil {
 		// Restore previous in-memory state.
-		h.appCfg.Auth.GitHubClientID     = prevClientID
+		h.appCfg.Auth.GitHubClientID = prevClientID
 		h.appCfg.Auth.GitHubClientSecret = prevClientSecret
-		h.appCfg.Routes                  = prevRoutes
-		h.appCfg.Setup.Completed         = prevCompleted
+		h.appCfg.Routes = prevRoutes
+		h.appCfg.Setup.Completed = prevCompleted
 		writeJSONError(w, http.StatusInternalServerError, "failed to save config: "+err.Error())
 		return
 	}

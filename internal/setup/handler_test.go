@@ -200,7 +200,6 @@ func TestHandlerPost_RouteWithNoAuth(t *testing.T) {
 	}
 }
 
-
 func TestUnconfiguredHandler(t *testing.T) {
 	h := setup.UnconfiguredHandler("http://localhost:8080/setup?token=tok")
 	req := httptest.NewRequest(http.MethodGet, "/mcp/anything", nil)

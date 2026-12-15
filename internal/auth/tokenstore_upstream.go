@@ -17,9 +17,9 @@ import (
 // Subject and RouteName are not persisted to disk; they are recovered from the
 // map key (sha256 hash) at runtime via the caller-supplied lookup key.
 type UpstreamTokenRecord struct {
-	Subject      string    // in-memory only; not written to disk
-	RouteName    string    // in-memory only; not written to disk
-	Grant        string    // "authorization_code" or "client_credentials"; empty = "authorization_code"
+	Subject      string // in-memory only; not written to disk
+	RouteName    string // in-memory only; not written to disk
+	Grant        string // "authorization_code" or "client_credentials"; empty = "authorization_code"
 	Issuer       string
 	AccessToken  string
 	RefreshToken string

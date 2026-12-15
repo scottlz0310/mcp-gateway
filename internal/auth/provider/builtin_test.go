@@ -137,4 +137,3 @@ func TestBuiltinValidateTokenDelegatesToGitHub(t *testing.T) {
 		t.Errorf("ValidateToken: Subject = %q, want %q", id.Subject, "testuser")
 	}
 }
-
