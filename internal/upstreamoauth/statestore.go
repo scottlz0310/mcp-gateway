@@ -9,7 +9,7 @@ import (
 // state parameter. Stored in-memory and consumed exactly once on callback
 // to prevent replay attacks.
 type OAuthState struct {
-	Subject      string    // gateway-authenticated user identity (from Auth middleware at flow start)
+	Subject      string // gateway-authenticated user identity (from Auth middleware at flow start)
 	RouteName    string
 	OriginalPath string    // reserved for future transparent redirect restore; unused in MVP
 	CodeVerifier string    // PKCE code_verifier

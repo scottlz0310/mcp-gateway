@@ -254,8 +254,8 @@ func TestManager_EnsureClient_SaveFailureReturnsError(t *testing.T) {
 type alwaysFailClientStore struct{}
 
 func (s *alwaysFailClientStore) Load(_ string) (ClientRecord, bool) { return ClientRecord{}, false }
-func (s *alwaysFailClientStore) Save(_ ClientRecord) error           { return fmt.Errorf("disk full") }
-func (s *alwaysFailClientStore) All() []ClientRecord                 { return nil }
+func (s *alwaysFailClientStore) Save(_ ClientRecord) error          { return fmt.Errorf("disk full") }
+func (s *alwaysFailClientStore) All() []ClientRecord                { return nil }
 
 func TestManager_EnsureClient_ClientCredentials_DCRBody(t *testing.T) {
 	m := newTestManager(t, "https://gateway.example.com")

@@ -12,6 +12,7 @@ and versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- Enabled the `gofmt` formatter in `golangci-lint` so CI fails on unformatted Go files, and formatted the 7 files that had drifted. Added `.gitattributes` to pin LF line endings, so checkouts with `core.autocrlf=true` on Windows are not flagged by `gofmt`. Added tests for `setup.WithEnvValues` and for restoring the in-memory config when `SaveConfig` fails in `POST /setup` (the reformatted lines were uncovered, which failed `codecov/patch`).
 - Pinned the lefthook version in `mise.toml` (the local setup steps did not specify one). Development now needs `mise install` (activate with `mise activate`, or prefix commands with `mise exec --`). CI does not use lefthook, so it is unchanged.
 - Switched newly generated random `gateway.key` identities from deprecated `age.GenerateX25519Identity` to post-quantum hybrid `age.GenerateHybridIdentity` (`AGE-SECRET-KEY-PQ-1...`) while preserving backward compatibility for loading existing X25519 key files (`AGE-SECRET-KEY-1...`) and deterministic `MCP_GATEWAY_MASTER_KEY` derivation.
 
