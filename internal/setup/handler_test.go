@@ -120,6 +120,72 @@ func TestHandlerPost_Success(t *testing.T) {
 	}
 }
 
+func TestHandlerGet_EnvValuesSatisfyFields(t *testing.T) {
+	tests := []struct {
+		name        string
+		opts        []setup.HandlerOption
+		wantMissing int
+	}{
+		{name: "env values absent", opts: nil, wantMissing: 3},
+		{name: "env values present", opts: []setup.HandlerOption{setup.WithEnvValues("env-id", "env-secret", true)}, wantMissing: 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			mgr, _ := setup.New()
+			h := setup.NewHandler(mgr, &appconfig.AppConfig{}, "config.yaml", newTestKM(t), func() {}, tt.opts...)
+			mux := http.NewServeMux()
+			h.RegisterRoutes(mux)
+
+			req := httptest.NewRequest(http.MethodGet, "/setup?token="+mgr.Token(), nil)
+			rec := httptest.NewRecorder()
+			mux.ServeHTTP(rec, req)
+
+			if rec.Code != http.StatusOK {
+				t.Fatalf("GET /setup status = %d, want 200", rec.Code)
+			}
+			var resp struct {
+				Missing []string `json:"missing"`
+			}
+			if err := json.NewDecoder(rec.Body).Decode(&resp); err != nil {
+				t.Fatalf("decode response: %v", err)
+			}
+			if len(resp.Missing) != tt.wantMissing {
+				t.Errorf("missing = %v, want %d entries", resp.Missing, tt.wantMissing)
+			}
+		})
+	}
+}
+
+func TestHandlerPost_SaveFailureRestoresConfig(t *testing.T) {
+	mgr, _ := setup.New()
+	cfg := &appconfig.AppConfig{}
+	// The parent directory does not exist, so SaveConfig fails on every OS.
+	cfgPath := filepath.Join(t.TempDir(), "missing", "config.yaml")
+	h := setup.NewHandler(mgr, cfg, cfgPath, newTestKM(t), func() {})
+	mux := http.NewServeMux()
+	h.RegisterRoutes(mux)
+
+	body := map[string]any{
+		"client_id":     "test-client",
+		"client_secret": "test-secret",
+		"routes": []map[string]any{
+			{"name": "mcp", "prefix": "/mcp", "upstream": "http://upstream:8080"},
+		},
+	}
+	b, _ := json.Marshal(body)
+	req := httptest.NewRequest(http.MethodPost, "/setup?token="+mgr.Token(), bytes.NewReader(b))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("POST /setup status = %d, want 500; body=%s", rec.Code, rec.Body.String())
+	}
+	if cfg.Auth.GitHubClientID != "" || cfg.Auth.GitHubClientSecret != "" || len(cfg.Routes) != 0 || cfg.Setup.Completed {
+		t.Errorf("in-memory config was not restored after save failure: %+v", cfg)
+	}
+}
+
 func TestHandlerPost_MissingClientID(t *testing.T) {
 	mgr, _ := setup.New()
 	cfg := &appconfig.AppConfig{}
