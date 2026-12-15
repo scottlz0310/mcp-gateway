@@ -1,0 +1,3 @@
+# 開発で使うツールと版。`mise install` で入れる（Go は go.mod が持つ）。
+[tools]
+lefthook = "2.3.2"

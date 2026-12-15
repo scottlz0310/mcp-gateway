@@ -12,6 +12,7 @@ and versioning follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- Pinned the lefthook version in `mise.toml` (the local setup steps did not specify one). Development now needs `mise install` (activate with `mise activate`, or prefix commands with `mise exec --`). CI does not use lefthook, so it is unchanged.
 - Switched newly generated random `gateway.key` identities from deprecated `age.GenerateX25519Identity` to post-quantum hybrid `age.GenerateHybridIdentity` (`AGE-SECRET-KEY-PQ-1...`) while preserving backward compatibility for loading existing X25519 key files (`AGE-SECRET-KEY-1...`) and deterministic `MCP_GATEWAY_MASTER_KEY` derivation.
 
 - Corrected the GitHub App permissions in the setup guide (`README.md`, `README.ja.md`): sign-in only needs `Metadata` (Read-only). The previous claim that `Email addresses` is required did not match the code, which reads only `login` and `name` from `GET /user`. Repository permissions are now described as needed only for routes that act with the App (`upstream_github_app=true`) or forward the caller's GitHub token (`upstream_provider_token=true`). Fixed the same claim in `examples/copilot-review-routing/.env.example`.
