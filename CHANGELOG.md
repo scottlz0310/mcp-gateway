@@ -6,6 +6,10 @@ This format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and versioning follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+### Added
+
+- 共有 lint（`scottlz0310/.github` の `workflow-lint` と `data-lint`）を、commit 時（lefthook）と CI に導入した。ワークフローの構文と意味、JSON / YAML の構文を検査する。
+
 ### Fixed
 
 - Escaped `user_code` with `html.EscapeString` in the `POST /activate` error HTML response ([#259](https://github.com/scottlz0310/mcp-gateway/issues/259)).
