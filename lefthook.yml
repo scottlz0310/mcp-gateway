@@ -1,3 +1,12 @@
+# ワークフローと JSON / YAML の検査は、共有の hook で行う（Docker が必要）。
+# ref は .github/workflows/workflow-lint.yml の action と同じ版にする。
+remotes:
+  - git_url: https://github.com/scottlz0310/.github
+    ref: v2.2.0
+    configs:
+      - lefthook/workflow-lint.yml
+      - lefthook/data-lint.yml
+
 pre-commit:
   parallel: true
   commands:
